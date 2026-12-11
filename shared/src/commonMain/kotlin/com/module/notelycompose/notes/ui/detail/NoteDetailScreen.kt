@@ -1,0 +1,968 @@
+package com.module.notelycompose.notes.ui.detail
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.AlertDialog
+import androidx.compose.material.Button
+import androidx.compose.material.Card
+import androidx.compose.material.DismissDirection
+import androidx.compose.material.ExperimentalMaterialApi
+import androidx.compose.material.FabPosition
+import androidx.compose.material.FloatingActionButton
+import androidx.compose.material.FloatingActionButtonDefaults.elevation
+import androidx.compose.material.Icon
+import androidx.compose.material.Scaffold
+import androidx.compose.material.SwipeToDismiss
+import androidx.compose.material.Text
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.rememberDismissState
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.text.input.KeyboardType
+import com.module.notelycompose.material.MaterialItem
+import com.module.notelycompose.material.MaterialSpeechParser
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.module.notelycompose.audio.presentation.AudioPlayerViewModel
+import com.module.notelycompose.audio.ui.player.PlatformAudioPlayerUi
+import com.module.notelycompose.audio.ui.player.model.AudioPlayerUiState
+import com.module.notelycompose.modelDownloader.DownloaderDialog
+import com.module.notelycompose.modelDownloader.DownloaderEffect
+import com.module.notelycompose.modelDownloader.ModelDownloaderViewModel
+import com.module.notelycompose.audio.presentation.AudioImportViewModel
+import com.module.notelycompose.audio.ui.importing.ImportingAudioStateHost
+import com.module.notelycompose.modelDownloader.ModelSelection
+import com.module.notelycompose.notes.presentation.detail.TextEditorViewModel
+import com.module.notelycompose.notes.ui.share.ShareDialog
+import com.module.notelycompose.notes.ui.theme.LocalCustomColors
+import com.module.notelycompose.platform.presentation.PlatformViewModel
+import com.module.notelycompose.resources.Res
+import com.module.notelycompose.resources.confirmation_cancel
+import com.module.notelycompose.resources.download_dialog_error
+import com.module.notelycompose.resources.ic_transcription
+import com.module.notelycompose.resources.note_detail_recorder
+import com.module.notelycompose.resources.transcription_icon
+import com.module.notelycompose.bluetooth.BluetoothDictationController
+import com.module.notelycompose.resources.vectors.IcRecorder
+import com.module.notelycompose.resources.vectors.Images
+import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
+import org.koin.compose.koinInject
+import org.koin.compose.viewmodel.koinViewModel
+
+@OptIn(ExperimentalMaterialApi::class)
+@Composable
+fun NoteDetailScreen(
+    noteId: String,
+    navigateBack: () -> Unit,
+    navigateToRecorder: (noteId: String) -> Unit,
+    navigateToTranscription: () -> Unit,
+    onNavigateToSettingsText: () -> Unit,
+    audioPlayerViewModel: AudioPlayerViewModel = koinViewModel(),
+    downloaderViewModel: ModelDownloaderViewModel = koinViewModel(),
+    platformViewModel: PlatformViewModel = koinViewModel(),
+    audioImportViewModel: AudioImportViewModel = koinViewModel(),
+    editorViewModel: TextEditorViewModel,
+    modelSelection: ModelSelection = koinInject(),
+    dictationController: BluetoothDictationController = koinInject()
+) {
+    val currentNoteId by editorViewModel.currentNoteId.collectAsStateWithLifecycle()
+    val importingState by audioImportViewModel.importingAudioState.collectAsStateWithLifecycle()
+    val downloaderUiState by downloaderViewModel.uiState.collectAsStateWithLifecycle()
+    val editorState = editorViewModel.editorPresentationState.collectAsStateWithLifecycle().value
+        .let { editorViewModel.onGetUiState(it) }
+
+    val audioPlayerUiState = audioPlayerViewModel.uiState.collectAsStateWithLifecycle().value
+        .let { audioPlayerViewModel.onGetUiState(it) }
+    val platformState by platformViewModel.state.collectAsStateWithLifecycle()
+
+    val isBluetoothConnected by dictationController.isBluetoothConnected.collectAsStateWithLifecycle()
+    val connectedDeviceName by dictationController.connectedDeviceName.collectAsStateWithLifecycle()
+    val isDictating by dictationController.isLiveDictationActive.collectAsStateWithLifecycle()
+    val livePartialText by dictationController.livePartialText.collectAsStateWithLifecycle()
+
+    var showFormatBar by remember { mutableStateOf(false) }
+    val focusRequester = remember { FocusRequester() }
+    var showLoadingDialog by remember { mutableStateOf(false) }
+    var showDownloadDialog by remember { mutableStateOf(false) }
+    var showShareDialog by remember { mutableStateOf(false) }
+    var showErrorDialog by remember { mutableStateOf(false) }
+    var isTextFieldFocused by remember { mutableStateOf(false) }
+    var showDownloadQuestionDialog by remember { mutableStateOf(false) }
+    var showExistingRecordConfirmDialog by remember { mutableStateOf(false) }
+    var showCopiedTooltip by remember { mutableStateOf(false) }
+    var isFabVisible by remember { mutableStateOf(true) }
+
+    LaunchedEffect(currentNoteId, noteId) {
+        val resolvedNoteId = currentNoteId?.takeIf { it > 0L } ?: noteId.toLongOrNull()?.takeIf { it > 0L }
+        dictationController.setActiveNoteId(resolvedNoteId)
+    }
+
+    LaunchedEffect(Unit) {
+        dictationController.textAppendedEvents.collect { newSpeech ->
+            editorViewModel.appendTranscribedText(newSpeech)
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        if (noteId.toLong() > 0L) {
+            editorViewModel.onGetNoteById(noteId)
+        }
+        downloaderViewModel.effects.collect {
+            when (it) {
+                is DownloaderEffect.DownloadEffect -> {
+                    showDownloadDialog = true
+                    showDownloadQuestionDialog = false
+                    showLoadingDialog = false
+                }
+
+                is DownloaderEffect.ErrorEffect -> {
+                    showDownloadDialog = false
+                    showErrorDialog = true
+                    showLoadingDialog = false
+                }
+
+                is DownloaderEffect.ModelsAreReady -> {
+                    showDownloadDialog = false
+                    showLoadingDialog = false
+                    navigateToTranscription()
+                }
+
+                is DownloaderEffect.AskForUserAcceptance -> {
+                    showDownloadQuestionDialog = true
+                    showLoadingDialog = false
+                }
+
+                is DownloaderEffect.CheckingEffect -> {
+                    showLoadingDialog = true
+                    showDownloadDialog = false
+                }
+            }
+        }
+    }
+    Scaffold(
+        topBar = {
+            DetailNoteTopBar(
+                onNavigateBack = navigateBack,
+                onShare = {
+                    showShareDialog = true
+                },
+                onCopy = {
+                    platformViewModel.onCopy(editorState.content.text)
+                },
+                onExportAudio = {
+                    platformViewModel.onExportAudio(editorState.recording.recordingPath)
+                },
+                onImportClick = {
+                    audioPlayerViewModel.releasePlayer()
+                    audioImportViewModel.importAudio()
+                },
+                onImportVideoClick = {
+                    audioPlayerViewModel.releasePlayer()
+                    audioImportViewModel.importVideo()
+                },
+                isRecordingExist = editorState.recording.isRecordingExist,
+                onExportTextAsTxt = {
+                    platformViewModel.onExportTextAsTxt(editorState.content.text)
+                },
+                onExportTextAsPDF = {
+                    platformViewModel.onExportTextAsPDF(editorState.content.text)
+                }
+            )
+        },
+        floatingActionButton = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (editorState.recording.isRecordingExist) {
+                    AnimatedVisibility(
+                        visible = isFabVisible,
+                        enter = fadeIn() + slideInVertically(initialOffsetY = { it }),
+                        exit = fadeOut() + slideOutVertically(targetOffsetY = { it })
+                    ) {
+                        FloatingActionButton(
+                            modifier = Modifier.border(
+                                width = 1.dp,
+                                color = LocalCustomColors.current.floatActionButtonBorderColor,
+                                shape = CircleShape
+                            ),
+                            backgroundColor = LocalCustomColors.current.bodyBackgroundColor,
+                            onClick = { downloaderViewModel.checkTranscriptionAvailability() },
+                            elevation = elevation(defaultElevation = 2.dp)
+                        ) {
+                            Icon(
+                                painter = painterResource(Res.drawable.ic_transcription),
+                                contentDescription = stringResource(Res.string.transcription_icon),
+                                tint = LocalCustomColors.current.bodyContentColor
+                            )
+                        }
+                    }
+                }
+
+                AnimatedVisibility(
+                    visible = isFabVisible,
+                    enter = fadeIn() + slideInVertically(initialOffsetY = { it }),
+                    exit = fadeOut() + slideOutVertically(targetOffsetY = { it })
+                ) {
+                    FloatingActionButton(
+                        modifier = Modifier.border(
+                            width = 1.dp,
+                            color = if (isDictating) Color(0xFFE53935) else LocalCustomColors.current.floatActionButtonBorderColor,
+                            shape = CircleShape
+                        ),
+                        backgroundColor = if (isDictating) Color(0xFFD32F2F) else LocalCustomColors.current.bodyBackgroundColor,
+                        onClick = {
+                            if (isDictating) {
+                                dictationController.stopDictation()
+                            } else {
+                                dictationController.startDictation(currentNoteId)
+                            }
+                        },
+                        elevation = elevation(defaultElevation = 2.dp)
+                    ) {
+                        Icon(
+                            imageVector = Images.Icons.IcRecorder,
+                            contentDescription = stringResource(Res.string.note_detail_recorder),
+                            tint = if (isDictating) Color.White else LocalCustomColors.current.bodyContentColor
+                        )
+                    }
+                }
+
+            }
+        },
+        floatingActionButtonPosition = FabPosition.End,
+        bottomBar = {
+            BottomNavigationBar(
+                isTextFieldFocused = isTextFieldFocused,
+                selectionSize = editorState.selectionSize,
+                isStarred = editorState.isStarred,
+                showFormatBar = showFormatBar,
+                textFieldFocusRequester = focusRequester,
+                onShowTextFormatBar = { showFormatBar = it },
+                editorViewModel = editorViewModel,
+                navigateBack = navigateBack,
+                onNavigateToSettingsText = onNavigateToSettingsText
+            )
+        }
+    ) { paddingValues ->
+
+        NoteContent(
+            paddingValues = paddingValues,
+            newNoteDateString = editorState.createdAt,
+            editorState = editorState,
+            showFormatBar = showFormatBar,
+            focusRequester = focusRequester,
+            audioPlayerUiState = audioPlayerUiState,
+            textEditorViewModel = editorViewModel,
+            audioPlayerViewModel = audioPlayerViewModel,
+            onFocusChange = {
+                isTextFieldFocused = it
+            },
+            onFabVisibility = { isFabVisible = it },
+            isBluetoothConnected = isBluetoothConnected,
+            connectedDeviceName = connectedDeviceName,
+            isDictating = isDictating,
+            livePartialText = livePartialText,
+            onToggleDictation = {
+                if (isDictating) {
+                    dictationController.stopDictation()
+                } else {
+                    dictationController.startDictation(currentNoteId)
+                }
+            },
+            dictationController = dictationController
+        )
+    }
+
+
+    if (showDownloadDialog) {
+        LocalSoftwareKeyboardController.current?.hide()
+        DownloaderDialog(
+            transcriptionModel = downloaderUiState.selectedModel,
+            downloaderUiState,
+            onDismiss = { showDownloadDialog = false }
+        )
+    }
+
+    if (showErrorDialog) {
+        LocalSoftwareKeyboardController.current?.hide()
+        AlertDialog(
+            modifier = Modifier.height(120.dp),
+            title = { Text(stringResource(resource = Res.string.download_dialog_error)) },
+            onDismissRequest = { showErrorDialog = false },
+            buttons = {
+                Button(
+                    modifier = Modifier.padding(vertical = 12.dp, horizontal = 24.dp),
+                    onClick = {
+                        showErrorDialog = false
+                    },
+                ) { Text(stringResource(resource = Res.string.confirmation_cancel)) }
+            }
+        )
+    }
+    if (showDownloadQuestionDialog) {
+        LocalSoftwareKeyboardController.current?.hide()
+        DownloadModelDialog(
+            onDownload = {
+                downloaderViewModel.startDownload()
+                showDownloadQuestionDialog = false
+            },
+            onCancel = {
+                showDownloadQuestionDialog = false
+            },
+            transcriptionModel = downloaderUiState.selectedModel
+        )
+    }
+
+
+    if (showLoadingDialog) {
+        PreparingLoadingDialog()
+    }
+    ReplaceRecordingConfirmationDialog(
+        showDialog = showExistingRecordConfirmDialog,
+        onDismiss = {
+            showExistingRecordConfirmDialog = false
+        },
+        onConfirm = {
+            navigateToRecorder("$currentNoteId")
+        },
+        option = RecordingConfirmationUiModel.Record
+    )
+
+    if (showShareDialog) {
+        ShareDialog(
+            onShareAudioRecording = {
+                platformViewModel.shareRecording(editorState.recording.recordingPath)
+            },
+            onShareTexts = {
+                platformViewModel.shareText(editorState.content.text)
+            },
+            onDismiss = { showShareDialog = false }
+        )
+    }
+
+    ImportingAudioStateHost(
+        state = importingState,
+        onSuccess = editorViewModel::onUpdateRecordingPath,
+        onRelease = audioImportViewModel::releaseState
+    )
+
+    LaunchedEffect(platformState.copySuccess, showCopiedTooltip) {
+        if (platformState.copySuccess == true) {
+            showCopiedTooltip = true
+        }
+    }
+
+    CopiedNotification(
+        visible = showCopiedTooltip,
+        onDismiss = {
+            showCopiedTooltip = false
+            platformViewModel.onClearCopyState()
+        },
+        modifier = Modifier
+            .padding(bottom = 52.dp)
+    )
+}
+
+
+@OptIn(ExperimentalMaterialApi::class)
+@Composable
+private fun NoteContent(
+    modifier: Modifier = Modifier,
+    paddingValues: PaddingValues,
+    newNoteDateString: String,
+    editorState: EditorUiState,
+    showFormatBar: Boolean,
+    focusRequester: FocusRequester,
+    onFocusChange: (Boolean) -> Unit,
+    audioPlayerUiState: AudioPlayerUiState,
+    textEditorViewModel: TextEditorViewModel,
+    audioPlayerViewModel: AudioPlayerViewModel,
+    onFabVisibility: (Boolean) -> Unit,
+    isBluetoothConnected: Boolean = false,
+    connectedDeviceName: String? = null,
+    isDictating: Boolean = false,
+    livePartialText: String = "",
+    onToggleDictation: () -> Unit = {},
+    dictationController: BluetoothDictationController? = null
+) {
+    val coroutineScope = rememberCoroutineScope()
+    var showDeleteRecordingDialog by remember { mutableStateOf(false) }
+    val scrollState = rememberScrollState()
+    val dismissState = rememberDismissState()
+    LaunchedEffect(editorState.content) {
+        scrollState.animateScrollTo(scrollState.maxValue)
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(paddingValues)
+            .verticalScroll(scrollState)
+            .background(LocalCustomColors.current.bodyBackgroundColor)
+            .imePadding()
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+            horizontalAlignment = Alignment.Start
+        ) {
+            DateHeader(newNoteDateString)
+
+            BluetoothDictationBanner(
+                isBluetoothConnected = isBluetoothConnected,
+                deviceName = connectedDeviceName,
+                isDictating = isDictating,
+                partialText = livePartialText,
+                onToggleDictation = onToggleDictation
+            )
+
+            MaterialInputCard(
+                livePartialText = livePartialText,
+                isDictating = isDictating,
+                onToggleDictation = onToggleDictation,
+                dictationController = dictationController,
+                onAddRecord = { item ->
+                    textEditorViewModel.addMaterialRecord(item)
+                }
+            )
+
+            if (editorState.recording.isRecordingExist) {
+
+                if (dismissState.isDismissed(DismissDirection.EndToStart)) {
+                    LaunchedEffect(Unit) {
+                        showDeleteRecordingDialog = true
+                    }
+                }
+
+                SwipeToDismiss(
+                    state = dismissState,
+                    directions = setOf(DismissDirection.EndToStart),
+                    background = {
+                        // Background that appears when swiping
+                        Box(
+                            modifier = Modifier
+                                .width(800.dp)
+                                .height(36.dp)
+                                .padding(horizontal = 16.dp, vertical = 0.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color.Red),
+                            contentAlignment = Alignment.CenterEnd
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Delete,
+                                contentDescription = "Delete",
+                                tint = Color.White
+                            )
+                        }
+                    },
+                    dismissContent = {
+                        PlatformAudioPlayerUi(
+                            filePath = editorState.recording.recordingPath,
+                            uiState = audioPlayerUiState,
+                            onLoadAudio = audioPlayerViewModel::onLoadAudio,
+                            onClear = audioPlayerViewModel::onClear,
+                            onSeekTo = audioPlayerViewModel::onSeekTo,
+                            onTogglePlayPause = audioPlayerViewModel::onTogglePlayPause
+                        )
+                    }
+                )
+            }
+
+            NoteEditor(
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                editorState = editorState,
+                showFormatBar = showFormatBar,
+                focusRequester = focusRequester,
+                onFocusChange = onFocusChange,
+                textEditorViewModel = textEditorViewModel,
+                onFabVisibility = onFabVisibility
+            )
+        }
+    }
+    DeleteRecordingConfirmationDialog(
+        showDialog = showDeleteRecordingDialog,
+        onDismiss = {
+            showDeleteRecordingDialog = false
+            coroutineScope.launch {
+                dismissState.reset()
+            }
+        },
+        onConfirm = {
+            textEditorViewModel.onDeleteRecord()
+        }
+    )
+}
+
+
+@Composable
+private fun DateHeader(dateString: String) {
+    Text(
+        text = dateString,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp),
+        fontSize = 12.sp,
+        color = LocalCustomColors.current.bodyContentColor
+    )
+}
+
+@Composable
+private fun NoteEditor(
+    modifier: Modifier = Modifier,
+    editorState: EditorUiState,
+    showFormatBar: Boolean,
+    focusRequester: FocusRequester,
+    onFocusChange: (Boolean) -> Unit,
+    textEditorViewModel: TextEditorViewModel,
+    onFabVisibility: (Boolean) -> Unit
+) {
+
+    val scrollState = rememberScrollState()
+    var previousScrollValue by remember { mutableStateOf(0) }
+
+    LaunchedEffect(scrollState) {
+        snapshotFlow { scrollState.value }
+            .collect { currentScroll ->
+                val scrollingUp = currentScroll < previousScrollValue
+                val result = scrollingUp || currentScroll == 0
+                previousScrollValue = currentScroll
+                onFabVisibility(result)
+            }
+    }
+
+    val transformation = VisualTransformation { text ->
+        TransformedText(
+            buildAnnotatedString {
+                append(text)
+                editorState.formats.forEach { format ->
+                    addStyle(
+                        SpanStyle(
+                            fontWeight = if (format.isBold) FontWeight.Bold else null,
+                            fontStyle = if (format.isItalic) FontStyle.Italic else null,
+                            textDecoration = if (format.isUnderline)
+                                TextDecoration.Underline else null,
+                            fontSize = format.textSize?.sp ?: TextUnit.Unspecified
+                        ),
+                        format.range.first.coerceIn(0, text.length),
+                        format.range.last.coerceIn(0, text.length)
+                    )
+                }
+            },
+            OffsetMapping.Identity
+        )
+    }
+
+    BasicTextField(
+        value = editorState.content,
+        onValueChange = textEditorViewModel::onUpdateContent,
+        modifier =
+            modifier
+                .focusRequester(focusRequester)
+                .padding(horizontal = 16.dp)
+                .verticalScroll(scrollState)
+                .onFocusChanged {
+                    onFocusChange(it.isFocused)
+                },
+        textStyle = TextStyle(
+            color = LocalCustomColors.current.bodyContentColor,
+            textAlign = editorState.textAlign,
+            fontSize = editorState.bodyTextSize.sp
+        ),
+        cursorBrush = SolidColor(LocalCustomColors.current.bodyContentColor),
+        readOnly = showFormatBar,
+        keyboardOptions = KeyboardOptions(
+            capitalization = KeyboardCapitalization.Sentences
+        ),
+        visualTransformation = transformation,
+        decorationBox = { innerTextField ->
+            if (editorState.content.text.isEmpty()) {
+                Text(
+                    text = "No records yet.\n\nInput materials, length, width, height/thickness via:\n• Voice dictation (e.g. \"Aluminum length 10 width 5 height 2 thickness 0.5\")\n• The form above",
+                    color = Color.Gray,
+                    fontSize = 14.sp
+                )
+            }
+            innerTextField()
+        }
+    )
+}
+
+@Composable
+fun MaterialInputCard(
+    modifier: Modifier = Modifier,
+    livePartialText: String = "",
+    isDictating: Boolean = false,
+    onToggleDictation: () -> Unit = {},
+    dictationController: BluetoothDictationController? = null,
+    onAddRecord: (MaterialItem) -> Unit
+) {
+    var material by remember { mutableStateOf("") }
+    var length by remember { mutableStateOf("") }
+    var width by remember { mutableStateOf("") }
+    var height by remember { mutableStateOf("") }
+    var thickness by remember { mutableStateOf("") }
+    var wasDictating by remember { mutableStateOf(false) }
+
+    // Live update fields while user is speaking
+    LaunchedEffect(livePartialText) {
+        if (livePartialText.isNotBlank()) {
+            val partial = MaterialSpeechParser.parsePartial(livePartialText)
+            partial.materialName?.let { if (it.isNotBlank()) material = it }
+            partial.length?.let { if (it > 0f) length = MaterialSpeechParser.formatDimension(it) }
+            partial.width?.let { if (it > 0f) width = MaterialSpeechParser.formatDimension(it) }
+            partial.height?.let { if (it > 0f) height = MaterialSpeechParser.formatDimension(it) }
+            partial.thickness?.let { if (it > 0f) thickness = MaterialSpeechParser.formatDimension(it) }
+        }
+    }
+
+    // Final speech result from dictation
+    dictationController?.let { controller ->
+        LaunchedEffect(controller) {
+            controller.textAppendedEvents.collect { text ->
+                val parsed = MaterialSpeechParser.parse(text)
+                if (parsed != null) {
+                    material = parsed.materialName
+                    length = MaterialSpeechParser.formatDimension(parsed.length)
+                    width = MaterialSpeechParser.formatDimension(parsed.width)
+                    if (parsed.height > 0f) {
+                        height = MaterialSpeechParser.formatDimension(parsed.height)
+                    }
+                    if (parsed.thickness > 0f) {
+                        thickness = MaterialSpeechParser.formatDimension(parsed.thickness)
+                    }
+
+                    val l = parsed.length
+                    val w = parsed.width
+                    val h = parsed.height
+                    val t = parsed.thickness
+                    if (parsed.materialName.isNotBlank() && (l > 0f || w > 0f || h > 0f || t > 0f)) {
+                        onAddRecord(parsed)
+                        material = ""
+                        length = ""
+                        width = ""
+                        height = ""
+                        thickness = ""
+                    }
+                }
+            }
+        }
+    }
+
+    val lVal = length.toFloatOrNull() ?: 0f
+    val wVal = width.toFloatOrNull() ?: 0f
+    val hVal = height.toFloatOrNull() ?: 0f
+    val tVal = thickness.toFloatOrNull() ?: 0f
+    val isValid = material.isNotBlank() && (lVal > 0f || wVal > 0f || hVal > 0f || tVal > 0f)
+
+    // Automatically commit record when user stops dictation/recording
+    LaunchedEffect(isDictating) {
+        if (wasDictating && !isDictating) {
+            val curL = length.toFloatOrNull() ?: 0f
+            val curW = width.toFloatOrNull() ?: 0f
+            val curH = height.toFloatOrNull() ?: 0f
+            val curT = thickness.toFloatOrNull() ?: 0f
+            var curMat = material.trim()
+            if (curMat.isBlank() && livePartialText.isNotBlank()) {
+                val partial = MaterialSpeechParser.parsePartial(livePartialText)
+                partial.materialName?.let { curMat = it }
+            }
+            if (curMat.isNotBlank() && (curL > 0f || curW > 0f || curH > 0f || curT > 0f)) {
+                onAddRecord(
+                    MaterialItem(
+                        materialName = curMat,
+                        length = curL,
+                        width = curW,
+                        height = curH,
+                        thickness = curT
+                    )
+                )
+                material = ""
+                length = ""
+                width = ""
+                height = ""
+                thickness = ""
+            }
+        }
+        wasDictating = isDictating
+    }
+
+    Card(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+        shape = RoundedCornerShape(12.dp),
+        backgroundColor = LocalCustomColors.current.noteListBackgroundColor,
+        elevation = 2.dp
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "BuildARecord - Material Entry",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp,
+                    color = LocalCustomColors.current.bodyContentColor
+                )
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(if (isDictating) Color(0xFFD32F2F) else Color(0xFF2E7D32))
+                        .clickable { onToggleDictation() }
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                ) {
+                    Icon(
+                        imageVector = Images.Icons.IcRecorder,
+                        contentDescription = "Speak Input",
+                        tint = Color.White,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = if (isDictating) "Listening..." else "Speak",
+                        color = Color.White,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            if (isDictating && livePartialText.isNotBlank()) {
+                Text(
+                    text = "Hearing: “$livePartialText”",
+                    fontSize = 12.sp,
+                    fontStyle = FontStyle.Italic,
+                    color = Color(0xFF2E7D32),
+                    maxLines = 2
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Material:",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.width(64.dp),
+                    color = LocalCustomColors.current.bodyContentColor
+                )
+                BasicTextField(
+                    value = material,
+                    onValueChange = { material = it },
+                    singleLine = true,
+                    textStyle = TextStyle(color = LocalCustomColors.current.bodyContentColor, fontSize = 14.sp),
+                    cursorBrush = SolidColor(LocalCustomColors.current.bodyContentColor),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(LocalCustomColors.current.bodyBackgroundColor)
+                        .border(1.dp, Color.Gray.copy(alpha = 0.4f), RoundedCornerShape(6.dp))
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    decorationBox = { innerTextField ->
+                        if (material.isEmpty()) {
+                            Text("e.g. Steel, Aluminum, Wood", color = Color.Gray, fontSize = 12.sp)
+                        }
+                        innerTextField()
+                    }
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(text = "Length", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = LocalCustomColors.current.bodyContentColor)
+                    BasicTextField(
+                        value = length,
+                        onValueChange = { length = it },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        textStyle = TextStyle(color = LocalCustomColors.current.bodyContentColor, fontSize = 14.sp),
+                        cursorBrush = SolidColor(LocalCustomColors.current.bodyContentColor),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(LocalCustomColors.current.bodyBackgroundColor)
+                            .border(1.dp, Color.Gray.copy(alpha = 0.4f), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        decorationBox = { innerTextField ->
+                            if (length.isEmpty()) {
+                                Text("0.0", color = Color.Gray, fontSize = 12.sp)
+                            }
+                            innerTextField()
+                        }
+                    )
+                }
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(text = "Width", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = LocalCustomColors.current.bodyContentColor)
+                    BasicTextField(
+                        value = width,
+                        onValueChange = { width = it },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        textStyle = TextStyle(color = LocalCustomColors.current.bodyContentColor, fontSize = 14.sp),
+                        cursorBrush = SolidColor(LocalCustomColors.current.bodyContentColor),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(LocalCustomColors.current.bodyBackgroundColor)
+                            .border(1.dp, Color.Gray.copy(alpha = 0.4f), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        decorationBox = { innerTextField ->
+                            if (width.isEmpty()) {
+                                Text("0.0", color = Color.Gray, fontSize = 12.sp)
+                            }
+                            innerTextField()
+                        }
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(text = "Height", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = LocalCustomColors.current.bodyContentColor)
+                    BasicTextField(
+                        value = height,
+                        onValueChange = { height = it },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        textStyle = TextStyle(color = LocalCustomColors.current.bodyContentColor, fontSize = 14.sp),
+                        cursorBrush = SolidColor(LocalCustomColors.current.bodyContentColor),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(LocalCustomColors.current.bodyBackgroundColor)
+                            .border(1.dp, Color.Gray.copy(alpha = 0.4f), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        decorationBox = { innerTextField ->
+                            if (height.isEmpty()) {
+                                Text("0.0", color = Color.Gray, fontSize = 12.sp)
+                            }
+                            innerTextField()
+                        }
+                    )
+                }
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(text = "Thickness", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = LocalCustomColors.current.bodyContentColor)
+                    BasicTextField(
+                        value = thickness,
+                        onValueChange = { thickness = it },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        textStyle = TextStyle(color = LocalCustomColors.current.bodyContentColor, fontSize = 14.sp),
+                        cursorBrush = SolidColor(LocalCustomColors.current.bodyContentColor),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(LocalCustomColors.current.bodyBackgroundColor)
+                            .border(1.dp, Color.Gray.copy(alpha = 0.4f), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        decorationBox = { innerTextField ->
+                            if (thickness.isEmpty()) {
+                                Text("0.0", color = Color.Gray, fontSize = 12.sp)
+                            }
+                            innerTextField()
+                        }
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                Button(
+                    onClick = {
+                        if (isValid) {
+                            onAddRecord(
+                                MaterialItem(
+                                    materialName = material.trim(),
+                                    length = lVal,
+                                    width = wVal,
+                                    height = hVal,
+                                    thickness = tVal
+                                )
+                            )
+                            material = ""
+                            length = ""
+                            width = ""
+                            height = ""
+                            thickness = ""
+                        }
+                    },
+                    enabled = isValid,
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.height(36.dp)
+                ) {
+                    Text(text = "+ Add Record", fontSize = 12.sp)
+                }
+            }
+        }
+    }
+}

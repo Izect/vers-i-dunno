@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <shortcut
+        android:shortcutId="start_recording"
+        android:enabled="true"
+        android:icon="@drawable/ic_outline_edit_note"
+        android:shortcutShortLabel="@string/shortcut_start_recording_short"
+        android:shortcutLongLabel="@string/shortcut_start_recording_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="buildarecord://record"
+            android:targetPackage="com.module.notelycompose.android"
+            android:targetClass="com.module.notelycompose.MainActivity" />
+        <capability-binding android:key="actions.intent.OPEN_APP_FEATURE">
+            <parameter-binding
+                android:key="feature"
+                android:value="recording" />
+        </capability-binding>
+    </shortcut>
+
+    <capability android:name="actions.intent.OPEN_APP_FEATURE">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.module.notelycompose.android"
+            android:targetClass="com.module.notelycompose.MainActivity">
+            <parameter
+                android:name="feature"
+                android:key="feature" />
+        </intent>
+    </capability>
+
+    <capability android:name="actions.intent.CREATE_NOTE">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="buildarecord://record"
+            android:targetPackage="com.module.notelycompose.android"
+            android:targetClass="com.module.notelycompose.MainActivity" />
+    </capability>
+
+</shortcuts>
